@@ -1,0 +1,3 @@
+# Progressive delivery statistical judge & mesh compilers use Python 3.11+ stdlib only.
+# Optional rich CLI formatting:
+rich>=13.7.0
