@@ -4,8 +4,11 @@ import argparse
 import json
 from typing import Dict, List
 
+from canary_mesh.freeze_and_probes import ErrorBudgetStatus, FreezeWindow, SyntheticProbeResult
+from canary_mesh.mesh_control_plane import CanaryMeshControlPlane
 from canary_mesh.mesh_crd_compiler import MeshTrafficCRDCompiler
 from canary_mesh.rollout_controller import ProgressiveRolloutController, ProgressiveRolloutState
+from canary_mesh.shadow_mirror import RegionEndpointState, WeightedMultiRegionRouter
 from canary_mesh.statistical_judge import MetricComparisonInput
 
 try:
@@ -123,12 +126,80 @@ def _print_human_summary(result: Dict[str, object]) -> None:
         print(json.dumps(result, indent=2))
 
 
+def run_mesh_control_demo() -> Dict[str, object]:
+    """Run Day 2 mesh control-plane checks: preflight freeze, shadow mirror, regional drain & HMAC."""
+    plane = CanaryMeshControlPlane()
+    metrics = [
+        MetricComparisonInput(
+            metric_name="p95_latency_ms",
+            baseline_samples=[40.0, 42.0, 41.0, 43.0, 41.5],
+            canary_samples=[40.5, 41.0, 42.0, 41.5, 40.0],
+            weight=2.0,
+            hard_max_ceiling=120.0,
+            critical=True,
+        )
+    ]
+
+    # Scenario 1: Healthy budget + passing probes advances canary 5 -> 25%
+    state_ok = ProgressiveRolloutState("billing-api", "v1.4.0", "v1.5.0")
+    ok_res = plane.execute_guarded_step(
+        state=state_ok,
+        error_budget=ErrorBudgetStatus(remaining_budget_pct=78.0, burn_rate_1h=0.9, burn_rate_6h=0.8),
+        probes=[SyntheticProbeResult("/healthz", 200, 18.5)],
+        metrics=metrics,
+    )
+
+    # Scenario 2: Active Black Friday freeze blocks rollout -> emits shadow mirror VirtualService
+    state_frozen = ProgressiveRolloutState("checkout-api", "v2.0.0", "v2.1.0")
+    frozen_res = plane.execute_guarded_step(
+        state=state_frozen,
+        error_budget=ErrorBudgetStatus(remaining_budget_pct=85.0, burn_rate_1h=0.5, burn_rate_6h=0.6),
+        probes=[SyntheticProbeResult("/healthz", 200, 22.0)],
+        metrics=metrics,
+        freeze_windows=[FreezeWindow("Peak-Traffic-Freeze", active=True, break_glass_approved=False)],
+    )
+
+    # Multi-region active/active failover drain
+    router = WeightedMultiRegionRouter(
+        {
+            "eastus2": RegionEndpointState("eastus2", 50, healthy=True),
+            "centralus": RegionEndpointState("centralus", 30, healthy=True),
+            "westeurope": RegionEndpointState("westeurope", 20, healthy=True),
+        }
+    )
+    post_drain_weights = router.drain_region("centralus")
+
+    return {
+        "guarded_promotion": {
+            "preflight_allowed": ok_res["preflight_allowed"],
+            "phase": ok_res["phase"],
+            "canary_weight": ok_res["canary_weight"],
+            "webhook_hmac_valid": plane.notifier.verify_signature(ok_res["webhook_envelope"]),
+        },
+        "freeze_fallback_shadow_mirror": {
+            "preflight_allowed": frozen_res["preflight_allowed"],
+            "block_reasons": frozen_res["block_reasons"],
+            "shadow_mirror_lines": len(frozen_res["shadow_mirror_yaml"].splitlines()),
+        },
+        "multi_region_post_drain_weights": post_drain_weights,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Progressive Canary Mesh Statistical Metric Judge & Rollout CLI"
     )
+    parser.add_argument(
+        "--mesh-control",
+        action="store_true",
+        help="Run freeze gate, shadow mirroring, multi-region drain & HMAC webhook pipeline",
+    )
     parser.add_argument("--json", action="store_true", help="Emit JSON rollout report")
     args = parser.parse_args()
+
+    if args.mesh_control:
+        print(json.dumps(run_mesh_control_demo(), indent=2))
+        return
 
     result = run_progressive_canary_demo()
     if args.json:
