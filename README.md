@@ -16,6 +16,8 @@ Manual post-deploy validation misses subtle latency regressions and delays rollb
 1. **Statistical Canary Metric Judge (`canary_mesh/statistical_judge.py`)**: Evaluates baseline vs canary sample distributions across **Welch's t-test**, **Cliff's delta** effect size, and hard SLA ceilings, computing weighted scores (`0–100`) to emit `PROMOTE`, `HOLD`, or `ROLLBACK`.
 2. **Progressive Rollout State Machine (`canary_mesh/rollout_controller.py`)**: Steps traffic cleanly (`5% -> 25% -> 50% -> 100%`), aborts stalled rollouts after exceeding consecutive `HOLD` gates, instantly drains failed canaries (`100%` stable / `0%` canary), and stamps every transition with a SHA-256 audit receipt.
 3. **Istio & Argo Rollouts CRD Compiler (`canary_mesh/mesh_crd_compiler.py`, `cli.py`)**: Renders declarative `networking.istio.io/v1beta1` `VirtualService` weighted routing splits and `argoproj.io/v1alpha1` `Rollout` step specifications.
+4. **Dark-Launch Shadow Mirroring & Multi-Region Router (`canary_mesh/shadow_mirror.py`)**: Compiles Istio `mirrorPercentage` shadow traffic manifests and drains unhealthy cloud regions (`drain_region`) proportionally to active zones.
+5. **Burn-Rate Freeze Gates & HMAC Notifier (`canary_mesh/freeze_and_probes.py`, `canary_mesh/webhook_notifier.py`, `canary_mesh/mesh_control_plane.py`)**: Blocks rollouts during multi-window SRE burn-rate spikes (`14.4x` 1h / `6.0x` 6h) or unapproved freeze windows, runs synthetic smoke probes, and emits `X-Canary-Signature-256` HMAC-signed webhook envelopes.
 
 ---
 
@@ -26,11 +28,11 @@ git clone https://github.com/shrutibawase/progressive-canary-mesh.git
 cd progressive-canary-mesh
 pip install -r requirements.txt
 
-# Run Progressive Promotion & Instant Rollback Simulation
+# Run Progressive Rollout & Mesh Control-Plane Simulations
 python cli.py
-python cli.py --json
+python cli.py --mesh-control
 
-# Execute Automated Unit & Canary Judge Tests (3/3 Passing)
+# Execute Automated Unit & Control-Plane Tests (7/7 Passing)
 python -m unittest discover tests -v
 ```
 
@@ -39,3 +41,4 @@ python -m unittest discover tests -v
 ## 📖 Architecture Documentation
 
 - [Statistical Canary Analysis & Progressive Mesh Architecture](docs/statistical-canary-and-mesh-architecture.md)
+- [Dark-Launch Shadow Mirroring, Multi-Region Failover & Freeze Gates](docs/shadow-mirroring-and-freeze-gates.md)
