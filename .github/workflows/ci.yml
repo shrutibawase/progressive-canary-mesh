@@ -22,4 +22,6 @@ jobs:
         run: python -m unittest discover tests -v
 
       - name: Run Progressive Canary Verification Pipeline
-        run: python cli.py --json
+        run: |
+          python cli.py --json
+          python cli.py --mesh-control
