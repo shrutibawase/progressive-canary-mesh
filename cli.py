@@ -194,8 +194,24 @@ def main() -> None:
         action="store_true",
         help="Run freeze gate, shadow mirroring, multi-region drain & HMAC webhook pipeline",
     )
+    parser.add_argument(
+        "--serve",
+        action="store_true",
+        help="Start HTTP /evaluate canary gate & Prometheus /metrics exporter",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=9116,
+        help="Port for Canary HTTP & Prometheus metrics server (default: 9116)",
+    )
     parser.add_argument("--json", action="store_true", help="Emit JSON rollout report")
     args = parser.parse_args()
+
+    if args.serve:
+        from canary_mesh.canary_http_server import serve_canary_http
+        serve_canary_http(port=args.port)
+        return
 
     if args.mesh_control:
         print(json.dumps(run_mesh_control_demo(), indent=2))
