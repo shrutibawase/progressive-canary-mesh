@@ -1,0 +1,59 @@
+{
+  "uid": "progressive-canary-mesh-v1",
+  "title": "Progressive Canary Mesh — Statistical Rollout & Multi-Region Traffic",
+  "tags": ["istio", "canary", "progressive-delivery", "argo-rollouts", "sre"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Canary Gate Evaluations (Promote / Hold / Rollback)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "sum by (decision) (rate(canary_mesh_evaluations_total[5m]))",
+          "legendFormat": "{{decision}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Canary Confidence Score by Service (0-100)",
+      "type": "gauge",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "canary_mesh_analysis_score",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Active Canary Traffic Weight (%)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "expr": "canary_mesh_traffic_weight_pct",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Global Active DNS Traffic by Region (%)",
+      "type": "piechart",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        {
+          "expr": "canary_mesh_region_weight_pct",
+          "legendFormat": "{{region}}"
+        }
+      ]
+    }
+  ]
+}
